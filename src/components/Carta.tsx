@@ -168,7 +168,7 @@ function CartaForm({ editing, onSent }: { editing: CartaT | null; onSent: (c: Ca
             type="text"
             autoComplete="name"
             autoCapitalize="words"
-            placeholder="Ej: Rosa María"
+            placeholder="Ej: Marta, Juan Carlos"
             value={nombre}
             onChange={(e) => {
               setNombre(e.target.value)
@@ -192,7 +192,7 @@ function CartaForm({ editing, onSent }: { editing: CartaT | null; onSent: (c: Ca
             className="input"
             type="text"
             autoCapitalize="words"
-            placeholder="Ej: La Nona, Tío Pacho"
+            placeholder="Ej: Tato, Cae, Yay"
             value={apodo}
             onChange={(e) => setApodo(e.target.value)}
           />
