@@ -35,6 +35,8 @@ Cómo se usa, todo desde `/admin` → **Sorteo**:
 4. **Abrir el sorteo en la página**: la página principal deja de recibir cartas y muestra los nombres.
    Cada persona toca su nombre, escribe la clave y ve **una sola vez** a quién le regala. Su nombre queda bloqueado y el resultado se guarda en su teléfono.
 5. En el panel ves quién ya lo vio. Si alguien lo perdió, puedes **desbloquearlo**.
+6. **Corregir**: cambia a quién le regala cualquiera; si eliges a alguien ya asignado, se intercambian solos. Quien no cambia conserva su "ya lo vio"; quien cambia queda desbloqueado.
+7. **Empezar de cero**: borra solo el sorteo, o el sorteo y todas las cartas con sus fotos.
 
 ## 2. Local
 
