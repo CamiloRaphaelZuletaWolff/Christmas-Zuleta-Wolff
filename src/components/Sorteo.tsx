@@ -19,6 +19,17 @@ function leerResultados(): MiResultado[] {
   }
 }
 
+/**
+ * Descarta los resultados guardados que ya no valen: si el organizador corrigió,
+ * desbloqueó o rehízo el sorteo, esa persona aparece como "no visto" (o ya no
+ * aparece) y debe volver a descubrirlo.
+ */
+function vigentes(guardados: MiResultado[], participantes: Participante[]): MiResultado[] {
+  const lista = guardados.filter((r) => participantes.some((p) => p.id === r.yo.id && p.visto))
+  if (lista.length !== guardados.length) localStorage.setItem(RESULTS_KEY, JSON.stringify(lista))
+  return lista
+}
+
 const ERRORES: Record<RevelarError, string> = {
   clave: 'Esa clave no es correcta. Pídesela a quien organiza el intercambio.',
   ya_visto:
@@ -35,9 +46,9 @@ type Vista =
 
 export default function Sorteo({ inicial }: { inicial: Participante[] }) {
   const [participantes, setParticipantes] = useState(inicial)
-  const [resultados, setResultados] = useState<MiResultado[]>(leerResultados)
+  const [resultados, setResultados] = useState<MiResultado[]>(() => vigentes(leerResultados(), inicial))
   const [vista, setVista] = useState<Vista>(() => {
-    const r = leerResultados()
+    const r = vigentes(leerResultados(), inicial)
     return r.length ? { kind: 'resultado', r: r[r.length - 1], recien: false } : { kind: 'lista' }
   })
   const sectionRef = useRef<HTMLElement>(null)
@@ -51,6 +62,7 @@ export default function Sorteo({ inicial }: { inicial: Participante[] }) {
     try {
       const e = await estadoPublico()
       setParticipantes(e.participantes)
+      setResultados(vigentes(leerResultados(), e.participantes))
     } catch {
       /* se queda con la lista que tiene */
     }
