@@ -15,7 +15,7 @@ function canUse3D() {
   }
 }
 
-export default function Hero() {
+export default function Hero({ modo }: { modo: 'cartas' | 'sorteo' | null }) {
   const ref = useRef<HTMLElement>(null)
   const progress = useRef(0)
   const freeTop = useRef(0.55)
@@ -83,16 +83,31 @@ export default function Hero() {
         )}
       </div>
       <div className="hero__scrim" aria-hidden />
-      <div className="hero__copy" ref={copyRef}>
+      <div className={`hero__copy ${modo ? '' : 'is-pending'}`} ref={copyRef}>
         <p className="hero__kicker">Intercambio de regalos {year}</p>
-        <h1 className="hero__title">
-          Escribe tu carta <span>de Navidad</span>
-        </h1>
-        <p className="hero__lead">Cuéntanos qué te gustaría recibir este año. Son solo 3 pasos.</p>
-        <a className="btn btn--primary btn--lg hero__cta" href="#carta">
-          Empezar mi carta
-          <IconArrowDown size={24} />
-        </a>
+        {modo === 'sorteo' ? (
+          <>
+            <h1 className="hero__title">
+              ¿A quién le <span>vas a regalar?</span>
+            </h1>
+            <p className="hero__lead">Ya hicimos el sorteo. Toca tu nombre y descúbrelo. Solo lo puedes ver una vez.</p>
+            <a className="btn btn--primary btn--lg hero__cta" href="#carta">
+              Descubrir mi amigo secreto
+              <IconArrowDown size={24} />
+            </a>
+          </>
+        ) : (
+          <>
+            <h1 className="hero__title">
+              Escribe tu carta <span>de Navidad</span>
+            </h1>
+            <p className="hero__lead">Cuéntanos qué te gustaría recibir este año. Son solo 3 pasos.</p>
+            <a className="btn btn--primary btn--lg hero__cta" href="#carta">
+              Empezar mi carta
+              <IconArrowDown size={24} />
+            </a>
+          </>
+        )}
       </div>
     </header>
   )
