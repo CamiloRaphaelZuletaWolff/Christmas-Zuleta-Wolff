@@ -1,5 +1,5 @@
 // Prueba el algoritmo del sorteo: node --experimental-strip-types scripts/test-sorteo.ts
-import { sortear, type Asignacion } from '../src/lib/draw.ts'
+import { sortear, cambiarDestino, validarCorreccion, type Asignacion, type Fila } from '../src/lib/draw.ts'
 
 let fallas = 0
 const ok = (cond: boolean, msg: string) => {
@@ -74,6 +74,35 @@ for (const [m, msg] of [
   for (let k = 0; k < 30000; k++) for (const a of sortear(gente(4), [])) cuenta.set(a.da_id + a.recibe_id, (cuenta.get(a.da_id + a.recibe_id) ?? 0) + 1)
   const v = [...cuenta.values()]
   ok(v.length === 12 && Math.min(...v) > 0.25 * 30000, `uniforme ${v.join(',')}`)
+}
+
+// 8) Corrección con intercambio automático
+{
+  const n = (id: string) => id
+  let f: Fila[] = [
+    { da_id: 'A', recibe_id: 'B', manual: false },
+    { da_id: 'B', recibe_id: 'C', manual: false },
+    { da_id: 'C', recibe_id: 'D', manual: false },
+    { da_id: 'D', recibe_id: 'A', manual: false },
+  ]
+  f = cambiarDestino(f, 'A', 'C') // B tenía a C; heredaría a B (a sí mismo), así que queda vacío
+  ok(f.find((x) => x.da_id === 'A')!.recibe_id === 'C', 'A→C')
+  ok(f.find((x) => x.da_id === 'B')!.recibe_id === '', 'B queda sin asignar (evita regalarse a sí mismo)')
+  ok(validarCorreccion(f, n) !== null, 'detecta sin asignar')
+  f = cambiarDestino(f, 'B', 'D') // C tenía a D; hereda el vacío de B
+  f = cambiarDestino(f, 'C', 'B')
+  ok(validarCorreccion(f, n) === null, `corrección válida ${JSON.stringify(f)}`)
+  // intercambio simple
+  let g: Fila[] = [
+    { da_id: 'A', recibe_id: 'B', manual: false },
+    { da_id: 'B', recibe_id: 'C', manual: false },
+    { da_id: 'C', recibe_id: 'A', manual: false },
+    { da_id: 'D', recibe_id: 'E', manual: false },
+    { da_id: 'E', recibe_id: 'D', manual: false },
+  ]
+  g = cambiarDestino(g, 'A', 'D') // E tenía a D → E pasa a B
+  ok(g.find((x) => x.da_id === 'E')!.recibe_id === 'B' && validarCorreccion(g, n) === null, 'intercambio simple')
+  ok(g.filter((x) => x.manual).length === 2, 'solo cambian 2 filas')
 }
 
 console.log(fallas ? `${fallas} fallas` : 'Todas las pruebas pasaron')

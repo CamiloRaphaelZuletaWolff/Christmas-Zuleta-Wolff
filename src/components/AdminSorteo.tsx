@@ -13,8 +13,9 @@ import {
   type EstadoAdmin,
   type Pareja,
 } from '../lib/sorteo'
-import { isDemo } from '../lib/store'
-import { IconEye, IconEyeOff, IconLock, IconPlus, IconShuffle, IconTrash, IconX, Spinner } from './icons'
+import { deleteCarta, isDemo } from '../lib/store'
+import { cambiarDestino, validarCorreccion, type Fila } from '../lib/draw'
+import { IconEye, IconEyeOff, IconLock, IconPencil, IconPlus, IconShuffle, IconTrash, IconX, Spinner } from './icons'
 
 type Props = {
   clave: string
@@ -31,6 +32,7 @@ export default function AdminSorteo({ clave, cartas, onRecargarCartas, onClaveCa
   const [problema, setProblema] = useState<string | null>(null)
   const [mostrar, setMostrar] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [corrigiendo, setCorrigiendo] = useState<Fila[] | null>(null)
 
   const cargar = useCallback(async () => {
     try {
@@ -291,36 +293,123 @@ export default function AdminSorteo({ clave, cartas, onRecargarCartas, onClaveCa
         <section className="panel-card" aria-labelledby="pc-guardado">
           <div className="panel-card__head">
             <h2 className="panel-card__title" id="pc-guardado">
-              Sorteo guardado
+              {corrigiendo ? 'Corregir el sorteo' : 'Sorteo guardado'}
             </h2>
-            <MostrarToggle mostrar={mostrar} onToggle={() => setMostrar((v) => !v)} />
+            {!corrigiendo && (
+              <div className="panel-card__tools">
+                <MostrarToggle mostrar={mostrar} onToggle={() => setMostrar((v) => !v)} />
+                <button
+                  className="btn btn--soft btn--sm"
+                  onClick={() => {
+                    setPropuesta(null)
+                    setCorrigiendo(
+                      ids.map((id) => {
+                        const a = guardado.find((x) => x.da_id === id)
+                        return { da_id: id, recibe_id: a?.recibe_id ?? '', manual: a?.manual ?? true }
+                      }),
+                    )
+                  }}
+                >
+                  <IconPencil size={20} /> Corregir
+                </button>
+              </div>
+            )}
           </div>
-          <Progreso vistos={vistos} total={guardado.length} />
-          {sinSorteo.length > 0 && (
-            <div className="notice notice--error">
-              {sinSorteo.length === 1 ? 'Esta carta llegó' : 'Estas cartas llegaron'} después del sorteo y no{' '}
-              {sinSorteo.length === 1 ? 'está' : 'están'} incluidas: <strong>{sinSorteo.map((id) => porId.get(id)?.nombre).join(', ')}</strong>.
-              Haz el sorteo otra vez y guárdalo.
-            </div>
+
+          {corrigiendo ? (
+            <Correccion
+              filas={corrigiendo}
+              guardado={guardado}
+              cartas={cartas}
+              nombre={nombre}
+              busy={busy === 'corregir'}
+              onChange={setCorrigiendo}
+              onCancelar={() => setCorrigiendo(null)}
+              onGuardar={async (filas) => {
+                const desbloquea = filas.filter((f) => {
+                  const a = guardado.find((x) => x.da_id === f.da_id)
+                  return a?.visto_at && a.recibe_id !== f.recibe_id
+                })
+                if (
+                  desbloquea.length &&
+                  !window.confirm(
+                    `${desbloquea.map((f) => nombre(f.da_id)).join(', ')} ya ${desbloquea.length === 1 ? 'había' : 'habían'} visto su resultado. Al cambiarlo ${desbloquea.length === 1 ? 'queda desbloqueado y tendrá' : 'quedan desbloqueados y tendrán'} que volver a entrar para ver el nuevo. ¿Guardar?`,
+                  )
+                )
+                  return
+                await run('corregir', async () => {
+                  await adminGuardarSorteo(clave, filas)
+                  setCorrigiendo(null)
+                })
+              }}
+            />
+          ) : (
+            <>
+              <Progreso vistos={vistos} total={guardado.length} />
+              {sinSorteo.length > 0 && (
+                <div className="notice notice--error">
+                  {sinSorteo.length === 1 ? 'Esta carta llegó' : 'Estas cartas llegaron'} después del sorteo y no{' '}
+                  {sinSorteo.length === 1 ? 'está' : 'están'} incluidas:{' '}
+                  <strong>{sinSorteo.map((id) => porId.get(id)?.nombre).join(', ')}</strong>. Usa «Corregir» para
+                  agregarlas, o haz el sorteo otra vez.
+                </div>
+              )}
+              <ListaParejas
+                lista={[...guardado].sort((a, b) => nombre(a.da_id).localeCompare(nombre(b.da_id)))}
+                nombre={nombre}
+                mostrar={mostrar}
+                onDesbloquear={(a) => {
+                  if (window.confirm(`¿Dejar que ${nombre(a.da_id)} vuelva a ver su resultado? Úsalo si lo perdió o lo abrió por error.`))
+                    run('desbloquear', () => adminDesbloquear(clave, a.da_id))
+                }}
+              />
+            </>
           )}
-          <ListaParejas
-            lista={[...guardado].sort((a, b) => nombre(a.da_id).localeCompare(nombre(b.da_id)))}
-            nombre={nombre}
-            mostrar={mostrar}
-            onDesbloquear={(a) => {
-              if (window.confirm(`¿Dejar que ${nombre(a.da_id)} vuelva a ver su resultado? Úsalo si lo perdió o lo abrió por error.`))
-                run('desbloquear', () => adminDesbloquear(clave, a.da_id))
-            }}
-          />
+        </section>
+      )}
+
+      {/* 4. Empezar de cero */}
+      {(guardado.length > 0 || cartas.length > 0) && (
+        <section className="panel-card panel-card--danger" aria-labelledby="pc-cero">
+          <h2 className="panel-card__title" id="pc-cero">
+            Empezar de cero
+          </h2>
+          <p className="panel-card__text">Úsalo si quieres repetir todo el intercambio, o para el próximo año.</p>
           <button
-            className="btn btn--ghost btn--danger btn--block"
-            disabled={!!busy}
+            className="btn btn--soft btn--block"
+            disabled={!!busy || !guardado.length}
+            aria-busy={busy === 'borrar'}
             onClick={() => {
-              if (window.confirm('Se borrará el sorteo guardado y la página volverá a recibir cartas. ¿Seguro?'))
+              if (
+                window.confirm(
+                  'Se borra el sorteo (quién le regala a quién) y la página vuelve a recibir cartas. Las cartas se mantienen. ¿Seguro?',
+                )
+              )
                 run('borrar', () => adminBorrarSorteo(clave))
             }}
           >
-            <IconTrash size={20} /> Borrar el sorteo
+            {busy === 'borrar' ? <Spinner /> : <IconShuffle size={20} />} Borrar solo el sorteo
+          </button>
+          <button
+            className="btn btn--ghost btn--danger btn--block"
+            disabled={!!busy}
+            aria-busy={busy === 'todo'}
+            onClick={async () => {
+              const r = window.prompt(
+                `Se borran el sorteo y las ${cartas.length} cartas con sus fotos. No se puede deshacer.\n\nEscribe BORRAR para confirmar:`,
+              )
+              if (r?.trim().toUpperCase() !== 'BORRAR') return
+              await run('todo', async () => {
+                await adminBorrarSorteo(clave)
+                for (const c of cartas) await deleteCarta(c)
+                setManuales([])
+                setPropuesta(null)
+                setCorrigiendo(null)
+                onRecargarCartas()
+              })
+            }}
+          >
+            {busy === 'todo' ? <Spinner /> : <IconTrash size={20} />} Borrar todo: sorteo y cartas
           </button>
         </section>
       )}
@@ -332,6 +421,94 @@ export default function AdminSorteo({ clave, cartas, onRecargarCartas, onClaveCa
 }
 
 /* ------------------------------------------------------------------ */
+
+function Correccion({
+  filas,
+  guardado,
+  cartas,
+  nombre,
+  busy,
+  onChange,
+  onCancelar,
+  onGuardar,
+}: {
+  filas: Fila[]
+  guardado: Asignacion[]
+  cartas: Carta[]
+  nombre: (id: string) => string
+  busy: boolean
+  onChange: (f: Fila[]) => void
+  onCancelar: () => void
+  onGuardar: (f: Fila[]) => void
+}) {
+  const problema = validarCorreccion(filas, nombre)
+  const cambiadas = filas.filter((f) => guardado.find((a) => a.da_id === f.da_id)?.recibe_id !== f.recibe_id).length
+  return (
+    <div className="fix">
+      <p className="panel-card__text">
+        Cambia a quién le regala cada persona. Si eliges a alguien que ya tenía otra persona, se intercambian solos para
+        que nadie quede repetido.
+      </p>
+      <ul className="fix__list">
+        {[...filas]
+          .sort((a, b) => nombre(a.da_id).localeCompare(nombre(b.da_id)))
+          .map((f) => {
+            const original = guardado.find((a) => a.da_id === f.da_id)
+            const cambio = original?.recibe_id !== f.recibe_id
+            return (
+              <li key={f.da_id} className={`fix__row ${cambio ? 'is-changed' : ''} ${!f.recibe_id ? 'is-empty' : ''}`}>
+                <label className="pair__field">
+                  <span className="fix__from">{nombre(f.da_id)} le regala a</span>
+                  <select
+                    className="input"
+                    value={f.recibe_id}
+                    onChange={(e) => onChange(cambiarDestino(filas, f.da_id, e.target.value))}
+                  >
+                    <option value="">Elegir…</option>
+                    {cartas
+                      .filter((c) => c.id !== f.da_id)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <div className="result__meta">
+                  {!original && <span className="pill pill--sm">Nueva carta</span>}
+                  {cambio && original && <span className="pill pill--sm pill--warn">Cambiado</span>}
+                  {cambio && original?.visto_at && <span className="pill pill--sm pill--warn">Se desbloqueará</span>}
+                  {!cambio && original?.visto_at && (
+                    <span className="pill pill--sm pill--on">
+                      <IconLock size={14} /> Ya lo vio
+                    </span>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+      </ul>
+      {problema && (
+        <p className="field__error" role="alert">
+          {problema}
+        </p>
+      )}
+      <div className="fix__actions">
+        <button
+          className="btn btn--primary btn--lg btn--block"
+          disabled={!!problema || !cambiadas || busy}
+          aria-busy={busy}
+          onClick={() => onGuardar(filas)}
+        >
+          {busy && <Spinner />} Guardar corrección{cambiadas ? ` (${cambiadas})` : ''}
+        </button>
+        <button className="btn btn--ghost btn--block" onClick={onCancelar} disabled={busy}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  )
+}
 
 function Progreso({ vistos, total }: { vistos: number; total: number }) {
   const pct = total ? Math.round((vistos / total) * 100) : 0

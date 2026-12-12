@@ -63,3 +63,40 @@ function shuffle<T>(arr: T[]): T[] {
   }
   return a
 }
+
+/* ---------------- corrección a mano del sorteo guardado ---------------- */
+
+/** Fila editable: recibe_id vacío ('') significa "sin asignar". */
+export type Fila = { da_id: string; recibe_id: string; manual: boolean }
+
+/**
+ * Cambia a quién le regala `daId`. Si otra persona ya tenía a `nuevo`,
+ * intercambian: esa persona pasa a regalarle al destino anterior de `daId`.
+ * Así nadie queda repetido. Si el intercambio la dejara regalándose a sí
+ * misma, queda "sin asignar" para que la elijas tú.
+ */
+export function cambiarDestino(filas: Fila[], daId: string, nuevo: string): Fila[] {
+  const actual = filas.find((f) => f.da_id === daId)
+  if (!actual || actual.recibe_id === nuevo) return filas
+  const anterior = actual.recibe_id
+  return filas.map((f) => {
+    if (f.da_id === daId) return { ...f, recibe_id: nuevo, manual: true }
+    if (nuevo && f.recibe_id === nuevo) return { ...f, recibe_id: anterior === f.da_id ? '' : anterior, manual: true }
+    return f
+  })
+}
+
+/** Revisa que la corrección sea un sorteo completo y válido. Devuelve el problema o null. */
+export function validarCorreccion(filas: Fila[], nombre: (id: string) => string): string | null {
+  const sinAsignar = filas.filter((f) => !f.recibe_id)
+  if (sinAsignar.length)
+    return `Falta elegir a quién le regala: ${sinAsignar.map((f) => nombre(f.da_id)).join(', ')}.`
+  const propia = filas.find((f) => f.da_id === f.recibe_id)
+  if (propia) return `${nombre(propia.da_id)} no puede regalarse a sí mismo.`
+  const vistos = new Set<string>()
+  for (const f of filas) {
+    if (vistos.has(f.recibe_id)) return `${nombre(f.recibe_id)} recibe dos regalos.`
+    vistos.add(f.recibe_id)
+  }
+  return null
+}
