@@ -99,14 +99,24 @@ end;
 $$;
 
 -- Reemplaza el sorteo completo: [{ "da_id": "...", "recibe_id": "...", "manual": true }, ...]
+-- Quien conserva la misma pareja conserva su "ya lo vio"; quien cambia queda desbloqueado.
 create or replace function public.admin_guardar_sorteo(p_clave text, p_asignaciones jsonb)
 returns void language plpgsql security definer set search_path = public as $$
+declare
+  viejo jsonb;
 begin
   if not admin_ok(p_clave) then raise exception 'clave_admin'; end if;
+  select coalesce(jsonb_object_agg(da_id::text, jsonb_build_object('r', recibe_id, 'v', visto_at)), '{}'::jsonb)
+    into viejo from asignaciones;
   delete from asignaciones where true;
-  insert into asignaciones (da_id, recibe_id, manual)
-  select (x->>'da_id')::uuid, (x->>'recibe_id')::uuid, coalesce((x->>'manual')::boolean, false)
-  from jsonb_array_elements(p_asignaciones) x;
+  insert into asignaciones (da_id, recibe_id, manual, visto_at)
+  select s.d, s.r, s.m,
+         case when (viejo -> (s.d::text) ->> 'r')::uuid = s.r
+              then (viejo -> (s.d::text) ->> 'v')::timestamptz end
+  from (
+    select (x->>'da_id')::uuid as d, (x->>'recibe_id')::uuid as r, coalesce((x->>'manual')::boolean, false) as m
+    from jsonb_array_elements(p_asignaciones) x
+  ) s;
 end;
 $$;
 
