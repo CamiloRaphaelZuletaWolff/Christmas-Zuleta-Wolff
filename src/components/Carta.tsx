@@ -239,7 +239,7 @@ function CartaForm({ editing, onSent }: { editing: CartaT | null; onSent: (c: Ca
           </div>
         )}
 
-        <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={sending} aria-live="polite">
+        <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={sending} aria-busy={sending} aria-live="polite">
           {sending ? <Spinner /> : <IconGift />}
           {sending ? status.msg : editing ? 'Guardar cambios' : 'Enviar mi carta'}
         </button>
