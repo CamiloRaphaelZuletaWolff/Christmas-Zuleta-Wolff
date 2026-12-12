@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { deleteCarta, isDemo, listCartas } from '../lib/store'
+import { deleteCarta, isDemo, listCartas, supabase } from '../lib/store'
+import { adminOk } from '../lib/sorteo'
+import AdminSorteo from './AdminSorteo'
 import type { Carta } from '../lib/types'
 import { prettyHost } from '../lib/image'
 import {
@@ -15,41 +17,84 @@ import {
   Spinner,
 } from './icons'
 
-const PASSWORD = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined) || 'navidad2026'
-const AUTH_KEY = 'navidad-admin-ok'
+const ENV_PASSWORD = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined) || 'navidad2026'
+const AUTH_KEY = 'navidad-admin-clave'
+
+/** La contraseña vive en Supabase (tabla ajustes). Si aún no se corrió sorteo.sql, se usa la de Vercel. */
+async function verificar(clave: string): Promise<boolean> {
+  const v = clave.trim()
+  if (!v) return false
+  if (supabase) {
+    try {
+      return await adminOk(v)
+    } catch {
+      return v === ENV_PASSWORD
+    }
+  }
+  return v === ENV_PASSWORD
+}
 
 export default function Admin() {
-  const [ok, setOk] = useState(() => localStorage.getItem(AUTH_KEY) === PASSWORD)
+  const [clave, setClave] = useState<string | null>(null)
+  const [checking, setChecking] = useState(true)
+
   useEffect(() => {
     document.title = 'Panel · Cartas de Navidad'
+    const guardada = localStorage.getItem(AUTH_KEY)
+    if (!guardada) {
+      setChecking(false)
+      return
+    }
+    verificar(guardada).then((ok) => {
+      if (ok) setClave(guardada)
+      else localStorage.removeItem(AUTH_KEY)
+      setChecking(false)
+    })
   }, [])
-  return ok ? (
+
+  if (checking) {
+    return (
+      <div className="admin-login">
+        <Spinner size={32} />
+      </div>
+    )
+  }
+  return clave ? (
     <Dashboard
+      clave={clave}
+      onClaveCambiada={(nueva) => {
+        localStorage.setItem(AUTH_KEY, nueva)
+        setClave(nueva)
+      }}
       onLogout={() => {
         localStorage.removeItem(AUTH_KEY)
-        setOk(false)
+        setClave(null)
       }}
     />
   ) : (
     <Login
-      onOk={() => {
-        localStorage.setItem(AUTH_KEY, PASSWORD)
-        setOk(true)
+      onOk={(v) => {
+        localStorage.setItem(AUTH_KEY, v)
+        setClave(v)
       }}
     />
   )
 }
 
-function Login({ onOk }: { onOk: () => void }) {
+function Login({ onOk }: { onOk: (clave: string) => void }) {
   const [value, setValue] = useState('')
   const [error, setError] = useState(false)
+  const [busy, setBusy] = useState(false)
   return (
     <div className="admin-login">
       <form
         className="paper paper--narrow"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
-          if (value.trim() === PASSWORD) onOk()
+          setBusy(true)
+          const ok = await verificar(value)
+          setBusy(false)
+          if (ok) onOk(value.trim())
           else setError(true)
         }}
       >
@@ -58,7 +103,7 @@ function Login({ onOk }: { onOk: () => void }) {
           <IconGift size={36} />
         </div>
         <h1 className="paper__title">Panel de la familia</h1>
-        <p className="step__intro">Aquí ves todas las cartas. Solo para quien organiza.</p>
+        <p className="step__intro">Aquí ves todas las cartas y haces el sorteo. Solo para quien organiza.</p>
         <div className="field">
           <label className="field__label" htmlFor="pw">
             Contraseña
@@ -83,18 +128,29 @@ function Login({ onOk }: { onOk: () => void }) {
             </p>
           )}
         </div>
-        <button className="btn btn--primary btn--lg btn--block" type="submit">
-          Entrar
+        <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy} aria-busy={busy}>
+          {busy && <Spinner />} Entrar
         </button>
         <a className="admin-login__back" href="/">
-          Volver a la carta
+          Volver a la página
         </a>
       </form>
     </div>
   )
 }
 
-function Dashboard({ onLogout }: { onLogout: () => void }) {
+function Dashboard({
+  clave,
+  onLogout,
+  onClaveCambiada,
+}: {
+  clave: string
+  onLogout: () => void
+  onClaveCambiada: (nueva: string) => void
+}) {
+  const [tab, setTab] = useState<'cartas' | 'sorteo'>(() =>
+    sessionStorage.getItem('navidad-admin-tab') === 'sorteo' ? 'sorteo' : 'cartas',
+  )
   const [cartas, setCartas] = useState<Carta[] | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -161,14 +217,35 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         <div className="admin__bar-inner">
           <div>
             <p className="admin__kicker">Panel de la familia</p>
-            <h1 className="admin__title">Cartas recibidas</h1>
+            <h1 className="admin__title">{tab === 'cartas' ? 'Cartas recibidas' : 'Sorteo'}</h1>
           </div>
           <button className="btn btn--ghost btn--on-dark btn--sm" onClick={onLogout}>
             <IconLogOut size={20} /> Salir
           </button>
         </div>
+        <nav className="tabs" aria-label="Secciones del panel">
+          {(['cartas', 'sorteo'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className="tabs__btn"
+              aria-current={tab === t ? 'page' : undefined}
+              onClick={() => {
+                setTab(t)
+                sessionStorage.setItem('navidad-admin-tab', t)
+              }}
+            >
+              {t === 'cartas' ? `Cartas${cartas ? ` (${cartas.length})` : ''}` : 'Sorteo'}
+            </button>
+          ))}
+        </nav>
       </header>
 
+      {tab === 'sorteo' ? (
+        <div className="admin__body">
+          <AdminSorteo clave={clave} cartas={cartas} onRecargarCartas={load} onClaveCambiada={onClaveCambiada} />
+        </div>
+      ) : (
       <div className="admin__body">
         {isDemo && (
           <div className="notice">
@@ -288,6 +365,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           ))}
         </ul>
       </div>
+      )}
 
       {lightbox && <Lightbox src={lightbox} onClose={() => setLightbox(null)} />}
     </div>
