@@ -20,6 +20,22 @@ con fotos y enlaces opcionales. El panel de administración está en `/admin`.
 
    ⚠️ **No uses** la `service_role` ni la `sb_secret_…`: esas no van en una página web.
 
+## 1b. Sorteo del amigo secreto (una sola vez)
+
+En **SQL Editor** pega y corre [`supabase/sorteo.sql`](supabase/sorteo.sql) (después de `setup.sql`). Crea:
+
+- La tabla del sorteo y los ajustes. Nadie puede leerlas desde la página: solo a través de funciones que revisan la clave.
+- La **clave de la familia** (por defecto `1234`) y la **contraseña del panel** (por defecto `navidad2026`). Las dos se cambian desde el panel → Sorteo → Claves.
+
+Cómo se usa, todo desde `/admin` → **Sorteo**:
+
+1. (Opcional) Agrega parejas a mano: "X le regala a Y".
+2. **Sortear**: el resto se reparte al azar, sin que nadie se regale a sí mismo y evitando parejas mutuas.
+3. **Guardar este sorteo**.
+4. **Abrir el sorteo en la página**: la página principal deja de recibir cartas y muestra los nombres.
+   Cada persona toca su nombre, escribe la clave y ve **una sola vez** a quién le regala. Su nombre queda bloqueado y el resultado se guarda en su teléfono.
+5. En el panel ves quién ya lo vio. Si alguien lo perdió, puedes **desbloquearlo**.
+
 ## 2. Local
 
 ```bash
@@ -34,12 +50,13 @@ npm run dev                  # http://localhost:5173  ·  panel: /admin
 2. En **Settings → Environment Variables** agrega:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_PUBLISHABLE_KEY`
-   - `VITE_ADMIN_PASSWORD`: la contraseña del panel. Si no la pones, es `navidad2026`.
+   - `VITE_ADMIN_PASSWORD`: solo se usa si todavía no corriste `sorteo.sql`. Después, la contraseña del panel vive en Supabase.
 3. Haz deploy. `vercel.json` ya redirige `/admin` a la app.
 
-## QA visual
+## QA
 
 ```bash
+node --experimental-strip-types scripts/test-sorteo.ts       # pruebas del algoritmo del sorteo
 npm run build && npx vite preview
 node scripts/shoot-phones.mjs shots http://localhost:4173/   # iPhone SE/13/15 Max + Android en WebKit
 W=240 H=430 node scripts/contact-sheet.mjs shots sheet.jpg 4
